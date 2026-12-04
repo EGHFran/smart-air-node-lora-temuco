@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import App from "./App";
 import Admin from "./Admin";
 import Predicciones from "./Predicciones"
+import PruebasCampo from "./PruebasCampo";
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
@@ -12,6 +13,7 @@ createRoot(document.getElementById("root")).render(
         <Route path="/" element={<App />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/predicciones" element={<Predicciones />} />
+        <Route path="/admin/pruebas" element={<PruebasCampo />} />
       </Routes>
     </BrowserRouter>
   </StrictMode>
