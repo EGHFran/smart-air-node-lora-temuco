@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 from sqlalchemy import create_engine, text
 
-from tools.alerts_telegram.config import COL_FECHA, COL_NODO, DATABASE_URL, DB_TZ, NODO_ID, TABLA, TZ, VARIABLES
+from tools.alertas_telegram.config import COL_FECHA, COL_NODO, DATABASE_URL, DB_TZ, NODO_ID, TABLA, TZ, VARIABLES
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 _q = engine.dialect.identifier_preparer.quote  # entrecomilla según el motor (`timestamp` en MySQL)
@@ -44,3 +44,40 @@ def leer(desde: datetime, hasta: datetime | None = None) -> pd.DataFrame:
     for c in VARIABLES:
         df[c] = pd.to_numeric(df[c], errors="coerce")
     return df
+
+def leer_ultima_prediccion(variable: str = "pm2_5", modelo: str | None = None) -> dict | None:
+    """Lee la última predicción real (+1 h) desde la tabla 'predicciones'."""
+    sql = """
+        SELECT timestamp, nodo_id, valor_predicho, modelo
+        FROM predicciones
+        WHERE variable = :var
+          AND modelo NOT LIKE '%_cv_%'
+          AND modelo NOT LIKE '%_backfill'
+    """
+    params = {"var": variable}
+    if NODO_ID:
+        sql += " AND nodo_id = :nodo"
+        params["nodo"] = NODO_ID
+    if modelo:
+        sql += " AND modelo = :modelo"
+        params["modelo"] = modelo
+    sql += " ORDER BY timestamp DESC LIMIT 1"
+
+    try:
+        df = pd.read_sql(text(sql), engine, params=params)
+    except Exception:
+        return None
+    if df.empty:
+        return None
+
+    fila = df.iloc[0]
+    ts = pd.to_datetime(fila["timestamp"])
+    if ts.tzinfo is None:
+        ts = ts.tz_localize(DB_TZ)
+    ts_local = ts.tz_convert(TZ)
+    return {
+        "fecha": ts_local,
+        "nodo": fila["nodo_id"],
+        "valor": float(fila["valor_predicho"]),
+        "modelo": fila["modelo"],
+    }

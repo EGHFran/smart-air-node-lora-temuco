@@ -4,15 +4,34 @@ from datetime import time, timedelta
 from functools import wraps
 from zoneinfo import ZoneInfo
 
+import pandas as pd
 from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import Application, ApplicationBuilder, CommandHandler, ContextTypes
 
-from tools.alerts_telegram.analisis import nivel, pronostico, resumen, texto_resumen
-from tools.alerts_telegram.config import (CHANNEL_ID, COOLDOWN_MIN, DIA_SEMANAL, HORA_DIARIO, HORA_SEMANAL,
-                    INTERVALO_ALERTA_S, PERMITIDOS, TOKEN, TZ, VARIABLES, VENTANA_ALERTA_MIN)
-from tools.alerts_telegram.db import ahora, leer
-from tools.alerts_telegram.graficos import grafico_reporte
+from tools.alertas_telegram.analisis import (
+    mensaje_alerta_ciudadano,
+    mensaje_alerta_investigador,
+    nivel,
+    pronostico,
+    resumen,
+    texto_resumen,
+)
+from tools.alertas_telegram.config import (
+    CHANNEL_ID,
+    COOLDOWN_MIN,
+    DIA_SEMANAL,
+    HORA_DIARIO,
+    HORA_SEMANAL,
+    INTERVALO_ALERTA_S,
+    PERMITIDOS,
+    TOKEN,
+    TZ,
+    VARIABLES,
+    VENTANA_ALERTA_MIN,
+)
+from tools.alertas_telegram.db import ahora, leer, leer_ultima_prediccion
+from tools.alertas_telegram.graficos import grafico_reporte
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO)
 log = logging.getLogger("bot")
@@ -50,6 +69,44 @@ async def enviar_reporte(bot, chat_id, df, titulo: str):
     else:
         await bot.send_photo(chat_id, png, caption=f"📊 {titulo}")
         await bot.send_message(chat_id, texto, parse_mode=HTML)
+
+
+async def enviar_alerta_dual(bot, chat_id, df, ventana_min: int = VENTANA_ALERTA_MIN) -> bool:
+    if df.empty or df["pm25"].dropna().empty:
+        return False
+
+    pred_1h = await asyncio.to_thread(leer_ultima_prediccion, "pm2_5")
+    msg_ciu = mensaje_alerta_ciudadano(df, pred_1h=pred_1h, codigo="CIU-REAL")
+    msg_inv = mensaje_alerta_investigador(df, pred_1h=pred_1h, ventana_min=ventana_min, codigo="INV-REAL")
+
+    # 1) Aviso ciudadano (solo texto)
+    await bot.send_message(chat_id, msg_ciu, parse_mode=HTML)
+
+    # 2) Reporte técnico con gráfico de las últimas 24 h reales (+ predicción 1 h)
+    t = ahora()
+    df_graf = await asyncio.to_thread(leer, t - timedelta(hours=24), t)
+    if df_graf.empty:
+        df_graf = df
+
+    pred_s = None
+    if pred_1h is not None and pred_1h.get("fecha") is not None:
+        ts_pred = pd.Timestamp(pred_1h["fecha"])
+        if ts_pred.tzinfo is None:
+            ts_pred = ts_pred.tz_localize(TZ)
+        else:
+            ts_pred = ts_pred.tz_convert(TZ)
+        pred_s = pd.Series([pred_1h["valor"]], index=[ts_pred])
+
+    titulo_graf = f"Alerta real Temuco (últimas 24 h) – {t:%d/%m/%Y %H:%M}"
+    png = await asyncio.to_thread(grafico_reporte, df_graf, titulo_graf, pred_s)
+
+    if len(msg_inv) <= 1024:
+        await bot.send_photo(chat_id, png, caption=msg_inv, parse_mode=HTML)
+    else:
+        await bot.send_photo(chat_id, png, caption=f"📈 {titulo_graf}")
+        await bot.send_message(chat_id, msg_inv, parse_mode=HTML)
+
+    return True
 
 
 # ---------- comandos ----------
@@ -131,6 +188,7 @@ async def job_alertas(context: ContextTypes.DEFAULT_TYPE):
     if df.empty:
         return
     estado = context.bot_data.setdefault("alertas", {})
+    enviada_en_ciclo = False
 
     for var, cfg in VARIABLES.items():
         if cfg["critico"] is None:
@@ -144,15 +202,12 @@ async def job_alertas(context: ContextTypes.DEFAULT_TYPE):
         if valor >= cfg["critico"]:
             repetir = prev["ultimo"] is None or t - prev["ultimo"] > timedelta(minutes=COOLDOWN_MIN)
             if not prev["activa"] or repetir:
-                await context.bot.send_message(
-                    CHANNEL_ID,
-                    f"🚨 <b>ALERTA: {cfg['nombre']} en nivel crítico</b>\n"
-                    f"Valor ({VENTANA_ALERTA_MIN} min): <b>{valor:.1f} {cfg['unidad']}</b>\n"
-                    f"Umbral crítico: {cfg['critico']} {cfg['unidad']}\n"
-                    f"🕒 {t:%d/%m/%Y %H:%M}",
-                    parse_mode=HTML,
-                )
-                estado[var] = {"activa": True, "ultimo": t}
+                if not enviada_en_ciclo:
+                    enviada_en_ciclo = await enviar_alerta_dual(
+                        context.bot, CHANNEL_ID, df, ventana_min=VENTANA_ALERTA_MIN
+                    )
+                if enviada_en_ciclo:
+                    estado[var] = {"activa": True, "ultimo": t}
         elif prev["activa"] and valor < cfg["critico"] * 0.9:  # histéresis 10 %
             await context.bot.send_message(
                 CHANNEL_ID,
