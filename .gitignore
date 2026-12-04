@@ -8,3 +8,7 @@ web/node_modules
 web/.env
 ml/.env
 ml/modelo.joblib
+docker/initdb/*.sql
+.venv/
+web/dist/
+api/static/pruebas/

@@ -4,7 +4,7 @@ datasources:
     type: mysql
     uid: mysql-telemetria
     access: proxy
-    url: host.docker.internal:3307
+    url: host.docker.internal:3308
     user: grafana_ro
     jsonData:
       database: telemetria_iot6

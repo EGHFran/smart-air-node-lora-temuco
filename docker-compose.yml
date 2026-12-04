@@ -1,0 +1,131 @@
+services:
+  db:
+    image: mariadb:10.11
+    container_name: aire_temuco_db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      TZ: America/Santiago
+    ports:
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - red_aire
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: aire_temuco_api
+    restart: unless-stopped
+    working_dir: /app/api
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      TZ: America/Santiago
+    volumes:
+      - ./api/static/pruebas:/app/api/static/pruebas
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - red_aire
+
+  campo:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: aire_temuco_campo
+    restart: unless-stopped
+    working_dir: /app
+    command: uvicorn tools.Pruebas_campo.servidor_campo:app --host 0.0.0.0 --port 8001
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      TZ: America/Santiago
+    ports:
+      - "8001:8001"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - red_aire
+
+  ml:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: aire_temuco_ml
+    restart: unless-stopped
+    working_dir: /app/ml
+    command: python predecir.py
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      TZ: America/Santiago
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - red_aire
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    container_name: aire_temuco_web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    networks:
+      - red_aire
+
+  grafana:
+    image: grafana/grafana-oss:latest
+    container_name: aire_temuco_grafana
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: America/Santiago
+      MYSQL_GRAFANA_PASSWORD: ${MYSQL_GRAFANA_PASSWORD}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - red_aire
+
+volumes:
+  mariadb_data:
+  grafana-data:
+    external: true
+    name: grafana_grafana-data
+
+networks:
+  red_aire:
+    driver: bridge
