@@ -8,10 +8,10 @@
 #include <HTTPClient.h>
 
 // ---------- Configuracion Wi-Fi y Servidor ----------
-const char *WIFI_SSID     = "Piso_2";
-const char *WIFI_PASS     = "55772200";
-const char *URL_AIRE      = "http://192.168.1.48:8001/ingesta-aire";
-const char *URL_ESPECTRO  = "http://192.168.1.48:8001/ingesta-espectro";
+const char *WIFI_SSID     = "name";
+const char *WIFI_PASS     = "pass";
+const char *URL_AIRE      = "http://IP:PUERTO/ingesta-aire";
+const char *URL_ESPECTRO  = "http://IP:PUERTO/ingesta-espectro";
 
 // ---------- Configuracion LoRa ----------
 #define LORA_RX 18   // GPIO18 (RX1) <- TXD del modem

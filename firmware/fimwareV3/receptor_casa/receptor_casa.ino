@@ -7,9 +7,9 @@
 #include <HTTPClient.h>
 
 // ---------- Configuracion Wi-Fi de casa y PC ----------
-const char *WIFI_SSID  = "Piso_2";
-const char *WIFI_PASS  = "55772200";
-const char *SERVER_URL = "http://192.168.1.48:8001/ingesta";  // Cambia por la IP local de tu PC
+const char *WIFI_SSID  = "name";
+const char *WIFI_PASS  = "pass";
+const char *SERVER_URL = "http://IP:PUERTO/ingesta";  // Cambia por la IP local de tu PC
 
 // ---------- Configuracion LoRa ----------
 #define LORA_RX 18   // GPIO18 (RX1) <- TXD del modem

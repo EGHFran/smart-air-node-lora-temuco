@@ -8,8 +8,8 @@
 #include <WebServer.h>
 
 // ---------- Configuracion Wi-Fi (Hotspot 2.4 GHz del telefono) ----------
-const char *WIFI_SSID = "A";
-const char *WIFI_PASS = "12345678gg";
+const char *WIFI_SSID = "name";
+const char *WIFI_PASS = "pass";
 
 // ---------- Configuracion LoRa ----------
 #define LORA_RX 18   // GPIO18 (RX1) <- TXD del modem
