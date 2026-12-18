@@ -1,0 +1,260 @@
+# 1. Almacenamiento persistente para MariaDB (3Gi dentro de tu cuota de 10Gi)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mariadb-pvc
+  namespace: student-ffuentes
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 3Gi
+---
+# 2. Variables de configuración general (ConfigMap)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aire-config
+  namespace: student-ffuentes
+data:
+  DB_HOST: "db"
+  DB_PORT: "3306"
+  DB_NAME: "telemetria_iot6"
+  DB_USER: "grafana_ro"
+  DB_W_USER: "ml_writer"
+  DB_NAME_CAMPO: "telemetria_campo"
+  DB_USER_CAMPO: "campo_writer"
+  DB_TABLE: "lecturas_raw"
+  DB_COL_FECHA: "timestamp"
+  DB_COL_NODO: "nodo_id"
+  NODO_ID: "N01"
+  NODO_DEFECTO: "N01"
+  NODO: "N01"
+  DB_TZ: "UTC"
+  TIMEZONE: "America/Santiago"
+  TZ: "America/Santiago"
+  ENV: "production"
+  CORS_ORIGINS: "*"
+  TELEGRAM_CHANNEL_ID: "@AireTmco_PC"
+  TELEGRAM_CHAT_ID: ""
+  ALLOWED_IDS: ""
+  PM25_UMBRAL: "50"
+  ALERT_INTERVAL_S: "60"
+  ALERT_WINDOW_MIN: "5"
+  ALERT_COOLDOWN_MIN: "30"
+  REPORTE_DIARIO_HORA: "08:00"
+  REPORTE_SEMANAL_HORA: "08:00"
+  REPORTE_SEMANAL_DIA: "1"
+---
+# 3. Base de Datos MariaDB
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+  namespace: student-ffuentes
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: mariadb
+          image: mariadb:10.11
+          env:
+            - name: MARIADB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: aire-secrets
+                  key: DB_ROOT_PASSWORD
+            - name: TZ
+              value: "America/Santiago"
+          ports:
+            - containerPort: 3306
+          volumeMounts:
+            - name: mariadb-storage
+              mountPath: /var/lib/mysql
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+      volumes:
+        - name: mariadb-storage
+          persistentVolumeClaim:
+            claimName: mariadb-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: student-ffuentes
+spec:
+  selector:
+    app: db
+  ports:
+    - port: 3306
+      targetPort: 3306
+---
+# 4. API Backend (FastAPI)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: student-ffuentes
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: franciscaf/aire-temuco-api:latest
+          workingDir: /app/api
+          command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+          envFrom:
+            - configMapRef:
+                name: aire-config
+            - secretRef:
+                name: aire-secrets
+          ports:
+            - containerPort: 8000
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: student-ffuentes
+spec:
+  selector:
+    app: api
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+# 5. Frontend Web (React + Nginx)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: student-ffuentes
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: franciscaf/aire-temuco-web:latest
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "64Mi"
+            limits:
+              cpu: "150m"
+              memory: "128Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: student-ffuentes
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 80
+---
+# 6. Bot de Alertas Telegram
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bot
+  namespace: student-ffuentes
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bot
+  template:
+    metadata:
+      labels:
+        app: bot
+    spec:
+      containers:
+        - name: bot
+          image: franciscaf/aire-temuco-api:latest
+          workingDir: /app
+          command: ["python", "-m", "tools.alertas_telegram.bot"]
+          envFrom:
+            - configMapRef:
+                name: aire-config
+            - secretRef:
+                name: aire-secrets
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "128Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
+---
+# 7. Predicción Machine Learning (CronJob cada 5 minutos)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ml-predictor
+  namespace: student-ffuentes
+spec:
+  schedule: "*/5 * * * *"
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: ml
+              image: franciscaf/aire-temuco-api:latest
+              workingDir: /app/ml
+              command: ["python", "-c", "import predecir; predecir.ejecutar_ciclo()"]
+              envFrom:
+                - configMapRef:
+                    name: aire-config
+                - secretRef:
+                    name: aire-secrets
+              resources:
+                requests:
+                  cpu: "50m"
+                  memory: "128Mi"
+                limits:
+                  cpu: "400m"
+                  memory: "384Mi"
