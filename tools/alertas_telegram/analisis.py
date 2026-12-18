@@ -154,7 +154,7 @@ def mensaje_alerta_investigador(
             f"para {pred_1h['fecha']:%H:%M}{delta_txt}"
         )
     else:
-        lineas.append("<b>ML +1h:</b> Sin predicción reciente en tabla 'predicciones'")
+        lineas.append("<b>ML +1h:</b> Sin predicción reciente disponible")
 
     lineas.extend([
         f"🕒 Último registro (local): {ultima_fecha:%d/%m/%Y %H:%M:%S}",

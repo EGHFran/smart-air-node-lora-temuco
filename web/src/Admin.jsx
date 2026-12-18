@@ -303,11 +303,11 @@ function Panel({ salir, esAdmin, simulando, onAlternarSimulacion }) {
   ];
 
   const realPts = pred.real.map((p) => ({ x: Date.parse(p.t), y: p.valor })).filter((p) => p.y != null);
-  const porModelo = pred.predicho
+const porModelo = pred.predicho
     .filter((p) => {
       if (!p.modelo) return false;
       if (simulando) return true;
-      return p.modelo.endsWith(`_${ver}`) || p.modelo.includes(`_${ver}_`);
+      return p.modelo.endsWith(`_${ver}`) && !p.modelo.includes("_cv_");
     })
     .reduce((acc, p) => {
       const m = p.modelo;

@@ -12,3 +12,7 @@ docker/initdb/*.sql
 .venv/
 web/dist/
 api/static/pruebas/
+tools/backups
+tools/backups/*.sql
+tools/backups/respaldo_*/
+firmware/fimwareV3/receptor_wifi/config.h

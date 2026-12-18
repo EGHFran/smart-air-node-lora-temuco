@@ -60,7 +60,7 @@ def grafico_reporte(df, titulo: str, pred_pm25: pd.Series | None = None) -> io.B
             linewidth=2.6,
             marker="o",
             markersize=4,
-            label="PM2.5 predicho (+24 h)",
+            label="PM2.5 predicho",
         )
 
     ymax = max(55, ax1.get_ylim()[1] * 1.18)

@@ -119,6 +119,26 @@ services:
         condition: service_healthy
     networks:
       - red_aire
+    
+  bot:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: aire_temuco_bot
+    restart: unless-stopped
+    working_dir: /app
+    command: python -m tools.alertas_telegram.bot
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      TZ: America/Santiago
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - red_aire
 
 volumes:
   mariadb_data:

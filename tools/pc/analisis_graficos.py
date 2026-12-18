@@ -25,14 +25,18 @@ else:
     print(f"Aviso: no se encontró {ENV_PATH}")
 
 # --- 2. CONFIGURACIÓN DE CONEXIÓN ---
-DB_HOST = os.getenv("DB_HOST") 
-DB_PORT = int(os.getenv("DB_PORT") )
-DB_USER = os.getenv("DB_USER_ADMIN") 
+DB_HOST = "127.0.0.1"
+DB_PORT = 3308
+DB_USER = os.getenv("DB_USER_RT") or "root"
 DB_PASS = (
-    os.getenv("GRAFANA_ADMIN_PASSWORD")
+    os.getenv("DB_ROOT_PASSWORD")
+    or os.getenv("GRAFANA_ADMIN_PASSWORD")
+    or os.getenv("MYSQL_ROOT_PASSWORD")
     or ""
 )
 DB_NAME = "telemetria_iot6"
+
+
 
 OUT_DIR = Path(__file__).resolve().parent / "resultados_graficos"
 OUT_DIR.mkdir(exist_ok=True)
